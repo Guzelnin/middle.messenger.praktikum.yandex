@@ -39,7 +39,8 @@
     </div>
     <div class="chat {{#unless activeChat}}chat--empty{{/unless}}">
       {{#if activeChat}} {{{ChatHeader title=activeChat.title
-      avatarInitials=activeChat.avatarInitials id=activeChat.id}}}
+      avatarInitials=activeChat.avatarInitials avatarUrl=activeChat.avatarUrl
+      id=activeChat.id}}}
 
       <section class="chat__messages" aria-label="Сообщения">
         <div class="chat__date">Сегодня</div>
@@ -50,6 +51,50 @@
       <p class="chat__empty-state">Выберите чат, чтобы отправить сообщение</p>
       {{/if}}
     </div>
+  </div>
+
+  <div class="avatar-modal" data-chat-avatar-modal hidden>
+    <section
+      class="avatar-modal__dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="chat-avatar-modal-title"
+    >
+      <button
+        class="avatar-modal__close"
+        type="button"
+        data-action="close-chat-avatar-modal"
+        aria-label="Закрыть"
+      >
+        ×
+      </button>
+      <h2 class="avatar-modal__title" id="chat-avatar-modal-title">
+        Загрузите картинку чата
+      </h2>
+      <label class="avatar-modal__file-label">
+        <span data-chat-avatar-filename>Выбрать файл на компьютере</span>
+        <input
+          class="avatar-modal__file-input"
+          type="file"
+          accept="image/*"
+          data-action="chat-avatar-file"
+        />
+      </label>
+      <p
+        class="avatar-modal__error"
+        data-chat-avatar-error
+        role="alert"
+        hidden
+      ></p>
+      <button
+        class="button button--primary avatar-modal__submit"
+        type="button"
+        data-action="upload-chat-avatar"
+        disabled
+      >
+        Поменять
+      </button>
+    </section>
   </div>
 
   <div class="chat-modal" data-add-user-modal hidden>

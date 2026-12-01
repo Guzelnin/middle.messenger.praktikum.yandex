@@ -1,4 +1,6 @@
 export type QueryParams = Record<string, string | number | boolean | undefined>
+type GetMethod = <R = unknown>(path: string, query?: QueryParams) => Promise<R>
+type BodyMethod = <R = unknown>(path: string, body?: unknown) => Promise<R>
 
 export class APIError extends Error {
   status: number
@@ -19,28 +21,32 @@ export default class HTTPTransport {
     this.baseUrl = baseUrl
   }
 
-  get<T>(path: string, query?: QueryParams) {
+  get: GetMethod = <R = unknown>(path: string, query?: QueryParams) => {
     const params = new URLSearchParams()
     Object.entries(query ?? {}).forEach(([key, value]) => {
       if (value !== undefined) params.set(key, String(value))
     })
     const suffix = params.size ? `?${params.toString()}` : ''
-    return this.request<T>('GET', `${path}${suffix}`)
+    return this.request('GET', `${path}${suffix}`) as Promise<R>
   }
 
-  post<T>(path: string, body?: unknown) {
-    return this.request<T>('POST', path, body)
+  post: BodyMethod = <R = unknown>(path: string, body?: unknown) => {
+    return this.request('POST', path, body) as Promise<R>
   }
 
-  put<T>(path: string, body?: unknown) {
-    return this.request<T>('PUT', path, body)
+  put: BodyMethod = <R = unknown>(path: string, body?: unknown) => {
+    return this.request('PUT', path, body) as Promise<R>
   }
 
-  delete<T>(path: string, body?: unknown) {
-    return this.request<T>('DELETE', path, body)
+  delete: BodyMethod = <R = unknown>(path: string, body?: unknown) => {
+    return this.request('DELETE', path, body) as Promise<R>
   }
 
-  private request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private request(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest()
       xhr.open(method, `${this.baseUrl}${path}`)
@@ -59,7 +65,7 @@ export default class HTTPTransport {
           }
         }
         if (xhr.status >= 200 && xhr.status < 300) {
-          resolve(response as T)
+          resolve(response)
           return
         }
         const message =
