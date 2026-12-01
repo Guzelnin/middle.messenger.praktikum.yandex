@@ -14,6 +14,7 @@ import {
 import AppView from '../views/AppView'
 import { validateField, type FormField } from '../utils/form-validation'
 import { APIError } from '../api/HTTPTransport'
+import ChatSocket, { type ChatMessageData } from '../api/ChatSocket'
 import {
   AuthAPI,
   ChatAPI,
@@ -27,14 +28,23 @@ import Router from '../utils/Router'
 export default class AppController {
   private readonly view: AppView
   private readonly appElement: HTMLElement
-  private selectedChatId: number | null = null
+  private selectedChatId: number | null =
+    Number(sessionStorage.getItem('selectedChatId')) || null
   private avatarFile: File | null = null
   private chatAvatarFile: File | null = null
+  private chatSocket: ChatSocket | null = null
+  private socketChatId: number | null = null
+  private socketRequest = 0
+  private currentUserId: number | null = null
+  private chatMessages: ChatMessageData[] = []
+  private chatParticipants: User[] = []
+  private chatStatusTimer: ReturnType<typeof setTimeout> | null = null
 
   private readonly formSelector = [
     'form#my-form',
     'form.profile-page__form',
     'form.message-form',
+    'form.chat-search',
     'form[data-form="add-user"]',
     'form[data-form="create-chat"]',
     'form[data-form="remove-user"]',
@@ -65,6 +75,26 @@ export default class AppController {
       if (submit) submit.disabled = field.value.trim().length === 0
       return
     }
+    if (field instanceof HTMLInputElement && field.name === 'search') {
+      const query = field.value.trim().toLocaleLowerCase()
+      const chats =
+        this.appElement.querySelectorAll<HTMLElement>('.chat-preview')
+      let visibleChats = 0
+      chats.forEach((chat) => {
+        const title =
+          chat
+            .querySelector('.chat-preview__name')
+            ?.textContent?.toLocaleLowerCase() ?? ''
+        const matches = title.includes(query)
+        chat.hidden = !matches
+        if (matches) visibleChats += 1
+      })
+      const emptyState = this.appElement.querySelector<HTMLElement>(
+        '[data-search-empty]',
+      )
+      if (emptyState) emptyState.hidden = visibleChats > 0 || query.length === 0
+      return
+    }
     if (
       !(field instanceof HTMLInputElement) ||
       !['first_name', 'second_name'].includes(field.name) ||
@@ -91,7 +121,31 @@ export default class AppController {
     if (!(form instanceof HTMLFormElement) || !form.matches(this.formSelector))
       return
     event.preventDefault()
-    if (form.classList.contains('message-form')) return
+    if (form.classList.contains('message-form')) {
+      const textarea = form.querySelector<HTMLTextAreaElement>(
+        'textarea[name="message"]',
+      )
+      const content = textarea?.value.trim()
+      if (!textarea || !content) return
+      const error = form.querySelector<HTMLElement>('[data-message-error]')
+      if (!this.chatSocket?.send(content)) {
+        if (error) {
+          error.textContent = 'Нет соединения с чатом. Попробуйте позже.'
+          error.hidden = false
+        }
+        return
+      }
+      textarea.value = ''
+      const submit = form.querySelector<HTMLButtonElement>(
+        '.message-form__send',
+      )
+      if (submit) submit.disabled = true
+      if (error) {
+        error.textContent = ''
+        error.hidden = true
+      }
+      return
+    }
     const fields = Array.from(
       form.querySelectorAll<FormField>(
         'input[name], textarea[name], select[name]',
@@ -117,6 +171,7 @@ export default class AppController {
       } else if (form.dataset.form === 'create-chat') {
         const created = await ChatAPI.create(values.title.trim())
         this.selectedChatId = created.id
+        sessionStorage.setItem('selectedChatId', String(created.id))
         this.closeChatModal('create-chat')
         await this.render(CHATS_PAGE_PATH)
       } else if (form.dataset.form === 'remove-user') {
@@ -128,10 +183,12 @@ export default class AppController {
         const chatId = Number(form.dataset.chatId)
         await ChatAPI.delete(chatId)
         this.selectedChatId = null
+        sessionStorage.removeItem('selectedChatId')
         this.closeChatModal('delete-chat')
         await this.render(CHATS_PAGE_PATH)
       } else if (location.pathname === SIGN_IN_PAGE_PATH) {
         await AuthAPI.signIn(values)
+        await this.verifyAuthSession()
         Router.getInstance().setAuthenticated(true)
         Router.getInstance().go(CHATS_PAGE_PATH)
       } else if (location.pathname === SIGN_UP_PAGE_PATH) {
@@ -145,6 +202,7 @@ export default class AppController {
         } catch (error) {
           if (!(error instanceof APIError) || error.status !== 401) throw error
           await AuthAPI.signIn(credentials)
+          await this.verifyAuthSession()
         }
         Router.getInstance().setAuthenticated(true)
         Router.getInstance().go(CHATS_PAGE_PATH)
@@ -233,6 +291,9 @@ export default class AppController {
         Router.getInstance().go(SIGN_IN_PAGE_PATH)
       } else if (action === 'open-chat') {
         this.selectedChatId = Number(actionElement.dataset.chatId)
+        sessionStorage.setItem('selectedChatId', String(this.selectedChatId))
+        this.chatMessages = []
+        this.disconnectChat()
         await this.render(CHATS_PAGE_PATH)
       } else if (action === 'open-add-user') {
         this.selectedChatId = Number(actionElement.dataset.chatId)
@@ -390,6 +451,17 @@ export default class AppController {
 
   private handleKeydown = (event: KeyboardEvent) => {
     if (
+      event.key === 'Enter' &&
+      !event.shiftKey &&
+      !event.isComposing &&
+      event.target instanceof HTMLTextAreaElement &&
+      event.target.name === 'message'
+    ) {
+      event.preventDefault()
+      event.target.form?.requestSubmit()
+      return
+    }
+    if (
       (event.key === 'Enter' || event.key === ' ') &&
       event.target instanceof HTMLElement &&
       event.target.matches('[data-action="open-chat"]')
@@ -427,6 +499,7 @@ export default class AppController {
   }
 
   async render(path = location.pathname): Promise<void> {
+    if (path !== CHATS_PAGE_PATH) this.disconnectChat()
     try {
       const isSignInPage = path === SIGN_IN_PAGE_PATH
       const isSignUpPage = path === SIGN_UP_PAGE_PATH
@@ -466,15 +539,23 @@ export default class AppController {
           !chats.some((chat) => chat.id === this.selectedChatId)
         )
           this.selectedChatId = null
+        if (this.selectedChatId === null)
+          sessionStorage.removeItem('selectedChatId')
         const activeChat = chats.find((chat) => chat.id === this.selectedChatId)
         this.view.render('chats', {
           chats: chats.map((chat) => this.chatView(chat)),
           activeChat: activeChat ? this.chatView(activeChat) : null,
-          messages: [],
+          messages: this.chatMessages.map((message) =>
+            this.messageView(message),
+          ),
         })
+        if (activeChat) void this.connectToChat(activeChat.id)
+        else this.disconnectChat()
       } else if (path === SERVER_ERROR_PAGE_PATH) {
+        this.disconnectChat()
         this.view.render('serverError')
       } else {
+        this.disconnectChat()
         this.view.render('notFound')
       }
       this.appElement
@@ -483,8 +564,33 @@ export default class AppController {
           form.noValidate = true
         })
     } catch (error) {
+      if (path === CHATS_PAGE_PATH) this.disconnectChat()
+      if (
+        error instanceof APIError &&
+        error.status === 401 &&
+        path !== SIGN_IN_PAGE_PATH &&
+        path !== SIGN_UP_PAGE_PATH
+      ) {
+        Router.getInstance().setAuthenticated(false)
+        Router.getInstance().go(SIGN_IN_PAGE_PATH)
+        return
+      }
       if (path !== SERVER_ERROR_PAGE_PATH) this.view.render('serverError')
       else throw error
+    }
+  }
+
+  private async verifyAuthSession() {
+    try {
+      await AuthAPI.current()
+    } catch (error) {
+      if (error instanceof APIError && error.status === 401) {
+        throw new Error(
+          'Вход принят, но сессия не сохранилась. Возможно, браузер блокирует cookie для ya-praktikum.tech. Разрешите cookie для сайта и попробуйте снова.',
+          { cause: error },
+        )
+      }
+      throw error
     }
   }
 
@@ -516,6 +622,160 @@ export default class AppController {
       isActive: chat.id === this.selectedChatId,
       last_message: chat.last_message ?? { time: '', content: 'Нет сообщений' },
     }
+  }
+
+  private messageView(message: ChatMessageData) {
+    const date = new Date(message.time)
+    const participant = this.chatParticipants.find(
+      (user) => user.id === message.user_id,
+    )
+    const name =
+      participant?.display_name ||
+      participant?.login ||
+      (message.user_id === this.currentUserId
+        ? 'Вы'
+        : `Пользователь ${message.user_id}`)
+    return {
+      content: message.content,
+      isOwn: message.user_id === this.currentUserId,
+      name,
+      avatarUrl: participant?.avatar
+        ? `https://ya-praktikum.tech/api/v2/resources${participant.avatar}`
+        : '',
+      initials: Array.from(name).slice(0, 2).join('').toLocaleUpperCase(),
+      time: Number.isNaN(date.getTime())
+        ? message.time
+        : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    }
+  }
+
+  private async connectToChat(chatId: number) {
+    if (this.socketChatId === chatId && this.chatSocket) return
+    this.disconnectChat()
+    const requestId = ++this.socketRequest
+    this.socketChatId = chatId
+    this.chatMessages = []
+    this.renderChatStatus('connecting')
+    try {
+      const [user, { token }, participants] = await Promise.all([
+        AuthAPI.current(),
+        ChatAPI.token(chatId),
+        ChatAPI.users(chatId).catch(() => []),
+      ])
+      if (requestId !== this.socketRequest || this.socketChatId !== chatId)
+        return
+      this.currentUserId = user.id
+      this.chatParticipants = participants
+      this.chatSocket = new ChatSocket(
+        user.id,
+        chatId,
+        token,
+        (messages, replace) => {
+          if (this.socketChatId !== chatId) return
+          if (replace) {
+            this.chatMessages = messages
+          } else if (
+            !this.chatMessages.some((item) => item.id === messages[0]?.id)
+          ) {
+            this.chatMessages = [...this.chatMessages, ...messages].sort(
+              (left, right) => left.id - right.id,
+            )
+          }
+          this.renderChatMessages()
+        },
+        (status) => this.renderChatStatus(status),
+      )
+    } catch {
+      if (requestId === this.socketRequest)
+        this.renderChatStatus('Не удалось подключиться к чату')
+    }
+  }
+
+  private disconnectChat() {
+    this.socketRequest += 1
+    if (this.chatStatusTimer !== null) clearTimeout(this.chatStatusTimer)
+    this.chatStatusTimer = null
+    this.chatSocket?.close()
+    this.chatSocket = null
+    this.socketChatId = null
+    this.chatParticipants = []
+    this.renderChatStatus('connected')
+  }
+
+  private renderChatMessages() {
+    const section =
+      this.appElement.querySelector<HTMLElement>('.chat__messages')
+    if (!section) return
+    const date = section.querySelector<HTMLElement>('[data-chat-date]')
+    section.replaceChildren(...(date ? [date] : []))
+    this.chatMessages.forEach((message) => {
+      const view = this.messageView(message)
+      const item = document.createElement('div')
+      item.className = `message${view.isOwn ? ' message--own' : ''}`
+      if (!view.isOwn) {
+        const avatar = document.createElement('span')
+        avatar.className = 'message__avatar'
+        avatar.setAttribute('aria-hidden', 'true')
+        if (view.avatarUrl) {
+          const image = document.createElement('img')
+          image.src = view.avatarUrl
+          image.alt = ''
+          avatar.append(image)
+        } else {
+          avatar.textContent = view.initials
+        }
+        item.append(avatar)
+      }
+      const messageContent = document.createElement('div')
+      messageContent.className = 'message__content'
+      if (!view.isOwn) {
+        const name = document.createElement('span')
+        name.className = 'message__author'
+        name.textContent = view.name
+        messageContent.append(name)
+      }
+      const bubble = document.createElement('div')
+      bubble.className = 'message__bubble'
+      const content = document.createElement('p')
+      content.className = 'message__text'
+      content.textContent = view.content
+      const time = document.createElement('time')
+      time.className = 'message__time'
+      time.textContent = view.time
+      bubble.append(content, time)
+      messageContent.append(bubble)
+      item.append(messageContent)
+      section.append(item)
+    })
+    section.scrollTop = section.scrollHeight
+  }
+
+  private renderChatStatus(status: string) {
+    const label: Record<string, string> = {
+      connecting: 'Подключение…',
+      connected: '',
+      disconnected: 'Соединение потеряно. Переподключаемся…',
+      error: 'Ошибка соединения',
+    }
+    const statusElement =
+      this.appElement.querySelector<HTMLElement>('[data-chat-status]')
+    if (!statusElement) return
+    if (status === 'connecting') {
+      if (
+        this.chatStatusTimer !== null ||
+        statusElement.textContent === label.connecting
+      )
+        return
+      statusElement.textContent = ''
+      this.chatStatusTimer = setTimeout(() => {
+        statusElement.textContent = label.connecting
+        this.chatStatusTimer = null
+      }, 600)
+      return
+    }
+    if (this.chatStatusTimer !== null) clearTimeout(this.chatStatusTimer)
+    this.chatStatusTimer = null
+    statusElement.textContent = label[status] ?? status
   }
 
   private async addUser(login: string) {

@@ -12,12 +12,14 @@
     "prebuild": "tsc --noEmit",
     "build": "npm run prebuild && vite build",
     "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "lint": "npm run prebuild && npx stylelint src/**/*.pcss && npx eslint \"src/**/*.{js,ts,mjs,html,hbs}\"",
     "lint:fix": "eslint --fix .",
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
     "prepare": "husky",
-    "check": "npm run build && npm run lint && npm run format"
+    "check": "npm run build && npm run lint && npm run test && npm run format"
   },
   "lint-staged": {
     "*.{js,ts,mjs,html,hbs}": [
@@ -38,7 +40,9 @@
     "eslint-plugin-html": "^8.2.1",
     "globals": "^17.13.0",
     "husky": "^9.1.7",
+    "jest": "^30.4.2",
     "jiti": "^2.7.0",
+    "jsdom": "^29.1.1",
     "lint-staged": "^16.4.0",
     "postcss-import": "^16.2.0",
     "postcss-nesting": "^14.0.3",
@@ -47,7 +51,8 @@
     "stylelint-config-standard": "^40.0.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.71.0",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "vitest": "^4.1.12"
   },
   "dependencies": {
     "dotenv": "^18.0.4",

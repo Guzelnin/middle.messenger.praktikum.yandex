@@ -16,6 +16,7 @@ export default class ChatHeader extends Block<ChatHeaderProps> {
       <button class="chat__avatar" type="button" aria-label="Изменить картинку чата" data-action="open-chat-avatar-modal" data-chat-id="{{id}}">{{#if avatarUrl}}<img src="{{avatarUrl}}" alt="" />{{else}}{{avatarInitials}}{{/if}}</button>
       <div class="chat__user-info">
         <h2 class="chat__name">{{title}}</h2>
+        <span class="chat__connection-status" data-chat-status aria-live="polite"></span>
       </div>
     </div>
     <div class="chat__menu-wrap">
