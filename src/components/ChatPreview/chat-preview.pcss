@@ -13,6 +13,10 @@
   background-color: var(--color-background);
 }
 
+.chat-preview--active {
+  background-color: var(--color-secondary);
+}
+
 .chat-preview__avatar {
   display: grid;
   flex: 0 0 48px;
@@ -24,6 +28,14 @@
   color: var(--color-primary);
   font-size: 14px;
   font-weight: 600;
+}
+
+.chat-preview__avatar img,
+.chat__avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
 }
 
 .chat-preview__content {
