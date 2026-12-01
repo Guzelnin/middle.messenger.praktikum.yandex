@@ -47,6 +47,12 @@ export const ChatAPI = {
   removeUsers: (chatId: number, users: number[]) =>
     api.delete<void>('/chats/users', { chatId, users }),
   delete: (chatId: number) => api.delete<void>('/chats', { chatId }),
+  updateAvatar: (chatId: number, avatar: File) => {
+    const data = new FormData()
+    data.append('chatId', String(chatId))
+    data.append('avatar', avatar)
+    return api.put<Chat>('/chats/avatar', data)
+  },
 }
 
 export const UserSearchAPI = {

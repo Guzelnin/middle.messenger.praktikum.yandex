@@ -29,6 +29,7 @@ export default class AppController {
   private readonly appElement: HTMLElement
   private selectedChatId: number | null = null
   private avatarFile: File | null = null
+  private chatAvatarFile: File | null = null
 
   private readonly formSelector = [
     'form#my-form',
@@ -207,6 +208,13 @@ export default class AppController {
       this.closeAvatarModal()
       return
     }
+    const chatAvatarModal = this.appElement.querySelector<HTMLElement>(
+      '[data-chat-avatar-modal]',
+    )
+    if (chatAvatarModal && target === chatAvatarModal) {
+      this.closeChatAvatarModal()
+      return
+    }
     if (!target.closest('.chat__menu-wrap')) this.closeChatMenus()
     const actionElement = target.closest<HTMLElement>('[data-action]')
     if (!actionElement) return
@@ -308,6 +316,16 @@ export default class AppController {
         this.closeAvatarModal()
       } else if (action === 'upload-avatar') {
         await this.uploadAvatar()
+      } else if (action === 'open-chat-avatar-modal') {
+        this.selectedChatId = Number(actionElement.dataset.chatId)
+        this.resetChatAvatarSelection()
+        this.appElement
+          .querySelector<HTMLElement>('[data-chat-avatar-modal]')
+          ?.removeAttribute('hidden')
+      } else if (action === 'close-chat-avatar-modal') {
+        this.closeChatAvatarModal()
+      } else if (action === 'upload-chat-avatar') {
+        await this.uploadChatAvatar()
       }
     } catch (error) {
       window.alert(
@@ -320,6 +338,31 @@ export default class AppController {
 
   private handleChange = (event: Event) => {
     const input = event.target
+    if (
+      input instanceof HTMLInputElement &&
+      input.dataset.action === 'chat-avatar-file'
+    ) {
+      const file = input.files?.[0]
+      if (file && this.selectedChatId !== null) {
+        this.chatAvatarFile = file
+        const filename = this.appElement.querySelector<HTMLElement>(
+          '[data-chat-avatar-filename]',
+        )
+        if (filename) filename.textContent = file.name
+        const submit = this.appElement.querySelector<HTMLButtonElement>(
+          '[data-action="upload-chat-avatar]',
+        )
+        if (submit) submit.disabled = false
+        const error = this.appElement.querySelector<HTMLElement>(
+          '[data-chat-avatar-error]',
+        )
+        if (error) {
+          error.textContent = ''
+          error.hidden = true
+        }
+      }
+      return
+    }
     if (
       !(input instanceof HTMLInputElement) ||
       input.dataset.action !== 'avatar-file'
@@ -358,6 +401,8 @@ export default class AppController {
     this.closeChatMenus()
     if (this.appElement.querySelector('[data-avatar-modal]:not([hidden])'))
       this.closeAvatarModal()
+    if (this.appElement.querySelector('[data-chat-avatar-modal]:not([hidden])'))
+      this.closeChatAvatarModal()
     if (this.appElement.querySelector('[data-add-user-modal]:not([hidden])'))
       this.closeChatModal('add-user')
     if (this.appElement.querySelector('[data-create-chat-modal]:not([hidden])'))
@@ -465,6 +510,9 @@ export default class AppController {
       id: chat.id,
       title: chat.title,
       avatarInitials: chat.title.slice(0, 1).toUpperCase(),
+      avatarUrl: chat.avatar
+        ? `https://ya-praktikum.tech/api/v2/resources${chat.avatar}`
+        : '',
       isActive: chat.id === this.selectedChatId,
       last_message: chat.last_message ?? { time: '', content: 'Нет сообщений' },
     }
@@ -602,6 +650,56 @@ export default class AppController {
           reason instanceof Error ? reason.message : 'Не удалось загрузить файл'
         error.hidden = false
       }
+    }
+  }
+
+  private async uploadChatAvatar() {
+    if (!this.chatAvatarFile || this.selectedChatId === null) return
+    const error = this.appElement.querySelector<HTMLElement>(
+      '[data-chat-avatar-error]',
+    )
+    try {
+      await ChatAPI.updateAvatar(this.selectedChatId, this.chatAvatarFile)
+      this.chatAvatarFile = null
+      await this.render(CHATS_PAGE_PATH)
+    } catch (reason) {
+      if (error) {
+        error.textContent =
+          reason instanceof Error
+            ? reason.message
+            : 'Не удалось загрузить картинку чата'
+        error.hidden = false
+      }
+    }
+  }
+
+  private closeChatAvatarModal() {
+    this.appElement
+      .querySelector<HTMLElement>('[data-chat-avatar-modal]')
+      ?.setAttribute('hidden', '')
+    this.resetChatAvatarSelection()
+  }
+
+  private resetChatAvatarSelection() {
+    this.chatAvatarFile = null
+    const input = this.appElement.querySelector<HTMLInputElement>(
+      '[data-action="chat-avatar-file"]',
+    )
+    if (input) input.value = ''
+    const filename = this.appElement.querySelector<HTMLElement>(
+      '[data-chat-avatar-filename]',
+    )
+    if (filename) filename.textContent = 'Выбрать файл на компьютере'
+    const submit = this.appElement.querySelector<HTMLButtonElement>(
+      '[data-action="upload-chat-avatar"]',
+    )
+    if (submit) submit.disabled = true
+    const error = this.appElement.querySelector<HTMLElement>(
+      '[data-chat-avatar-error]',
+    )
+    if (error) {
+      error.textContent = ''
+      error.hidden = true
     }
   }
 }
