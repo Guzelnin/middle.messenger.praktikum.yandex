@@ -36,6 +36,9 @@
       <ul class="chats">
         {{#each chats}} {{{ChatPreview chat=this}}} {{/each}}
       </ul>
+      <p class="chats__empty-search" data-search-empty hidden>
+        Чаты не найдены
+      </p>
     </div>
     <div class="chat {{#unless activeChat}}chat--empty{{/unless}}">
       {{#if activeChat}} {{{ChatHeader title=activeChat.title
@@ -43,7 +46,7 @@
       id=activeChat.id}}}
 
       <section class="chat__messages" aria-label="Сообщения">
-        <div class="chat__date">Сегодня</div>
+        <div class="chat__date" data-chat-date>Сегодня</div>
         {{#each messages}} {{{Message message=this}}} {{/each}}
       </section>
 

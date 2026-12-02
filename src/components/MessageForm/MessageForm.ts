@@ -8,7 +8,7 @@ type MessageFormProps = BlockOwnProps
 export default class MessageForm extends Block<MessageFormProps> {
   static componentName = 'MessageForm'
 
-  protected template = `<form class="message-form">
+  protected template = `<form class="message-form" data-form="message">
     <button class="message-form__attach-button" type="button" aria-label="Прикрепить файл">
       <img src="${paperClipIcon}" alt="Прикрепить файл" />
     </button>
@@ -18,5 +18,6 @@ export default class MessageForm extends Block<MessageFormProps> {
     <button class="message-form__send" type="submit" aria-label="Отправить сообщение" disabled>
       <img src="${sendIcon}" alt="Отправить сообщение" />
     </button>
+    <span class="message-form__error" data-message-error role="alert" hidden></span>
   </form>`
 }
