@@ -40,6 +40,8 @@ export const UserAPI = {
 
 export const ChatAPI = {
   list: () => api.get<Chat[]>('/chats'),
+  token: (chatId: number) =>
+    api.post<{ token: string }>(`/chats/token/${chatId}`),
   create: (title: string) => api.post<{ id: number }>('/chats', { title }),
   users: (chatId: number) => api.get<User[]>(`/chats/${chatId}/users`),
   addUsers: (chatId: number, users: number[]) =>

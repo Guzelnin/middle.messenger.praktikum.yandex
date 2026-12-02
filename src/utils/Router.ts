@@ -6,6 +6,7 @@ export default class Router {
   private started = false
   private authenticated = false
   private publicPaths = new Set(['/', '/sign-up'])
+  private handlePopState = () => this.onRoute(location.pathname)
 
   static getInstance() {
     if (!Router.instance) Router.instance = new Router()
@@ -20,9 +21,16 @@ export default class Router {
   start() {
     if (this.started) return
     this.started = true
-    window.addEventListener('popstate', () => this.onRoute(location.pathname))
+    window.addEventListener('popstate', this.handlePopState)
     document.addEventListener('click', this.handleLinkClick)
     this.onRoute(location.pathname)
+  }
+
+  stop() {
+    if (!this.started) return
+    window.removeEventListener('popstate', this.handlePopState)
+    document.removeEventListener('click', this.handleLinkClick)
+    this.started = false
   }
 
   go(pathname: string) {

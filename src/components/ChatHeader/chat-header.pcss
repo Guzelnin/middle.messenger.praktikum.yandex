@@ -1,4 +1,5 @@
 .chat__header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -37,15 +38,36 @@
 }
 
 .chat__user-info {
+  position: absolute;
+  left: 50%;
   display: flex;
+  max-width: calc(100% - 140px);
   flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 2px;
+  transform: translateX(-50%);
 }
 
 .chat__name {
+  max-width: 100%;
   margin: 0;
+  overflow: hidden;
   font-size: 16px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.chat__connection-status {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+}
+
+.chat__connection-status:empty {
+  display: none;
 }
 
 .chat__menu-button {
