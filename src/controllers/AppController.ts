@@ -411,7 +411,7 @@ export default class AppController {
         )
         if (filename) filename.textContent = file.name
         const submit = this.appElement.querySelector<HTMLButtonElement>(
-          '[data-action="upload-chat-avatar]',
+          '[data-action="upload-chat-avatar"]',
         )
         if (submit) submit.disabled = false
         const error = this.appElement.querySelector<HTMLElement>(
